@@ -99,7 +99,9 @@ namespace VRCommunityReintegration.Metrics.EditorTools
                         case "pause": s.PauseSession(); break;
                         case "resume": s.ResumeSession(); break;
                         case "turn": s.BeginTurn(); break;
-                        case "finishTurn": s.FinishTurn(); break;
+                        case "finishTurn":
+                            if (!GuidedTurnPreview.OwnsTurn) s.FinishTurn();
+                            break;
                         case "end": s.EndSession(); break;
                         default:
                             if ((s.HasEnded || s.State == AssessmentState.Ready) &&
