@@ -1,3 +1,4 @@
+using VRCommunityReintegration.Metrics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -19,7 +20,27 @@ public sealed class PedestrianCrossing : MonoBehaviour
     private bool crossing, deviated, outside, sampled;
     private int origin;
     private Vector3 previous;
-    private double started;
+    private SessionMetrics session;
+    private RoadTraffic traffic;
+    private CrossingAttempt attempt;
+    private int resumeId;
+
+    private void Start()
+    {
+        session = SessionMetrics.Instance;
+        if (session == null) session = gameObject.AddComponent<SessionMetrics>();
+        traffic = FindFirstObjectByType<RoadTraffic>();
+        session.SessionStarted += ResetCrossing;
+        ResetCrossing();
+    }
+
+    private void ResetCrossing()
+    {
+        sampled = crossing = deviated = outside = Active = false;
+        resumeId = session.ResumeId;
+        attempt = default;
+        foreach (var lamp in lamps) lamp.SetActive(false);
+    }
     private float flashStart;
 
     private void Awake()
@@ -46,13 +67,25 @@ public sealed class PedestrianCrossing : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (session != null) session.SessionStarted -= ResetCrossing;
         leftPress.Dispose();
         rightPress.Dispose();
     }
 
     private void Update()
     {
+        if (session == null || !session.IsRunning || headset == null) return;
         Vector3 point = transform.InverseTransformPoint(headset.position);
+        if (resumeId != session.ResumeId)
+        {
+            resumeId = session.ResumeId;
+            // Relocation across a curb invalidates a pending attempt, never awards it.
+            if (sampled && Bank(previous.z) != Bank(point.z)) ResetCrossing();
+            previous = point;
+            sampled = true;
+            if (crossing) outside = Mathf.Abs(point.x) > HalfWidth;
+            return;
+        }
         if (!Active)
         {
             foreach (Transform button in buttons)
@@ -65,14 +98,15 @@ public sealed class PedestrianCrossing : MonoBehaviour
 #endif
                 if (!pressed) continue;
                 Active = true;
-                flashStart = Time.time;
+                flashStart = session.ElapsedSeconds;
+                session.Record(MetricType.Interaction, "Crosswalk button");
                 Debug.Log("[Crosswalk] Button pressed. Traffic yielding.");
                 break;
             }
         }
 
         Track(point);
-        bool lit = Active && Mathf.Repeat(Time.time - flashStart, 1f) < 0.5f;
+        bool lit = Active && Mathf.Repeat(session.ElapsedSeconds - flashStart, 1f) < 0.5f;
         foreach (var lamp in lamps)
             if (lamp.activeSelf != lit) lamp.SetActive(lit);
         previous = point;
@@ -81,7 +115,7 @@ public sealed class PedestrianCrossing : MonoBehaviour
 
     private static bool NearPress(Transform hand, InputAction action, Transform button)
     {
-        return action.WasPressedThisFrame() && Vector3.Distance(hand.position, button.position) <= 0.45f;
+        return hand != null && action.WasPressedThisFrame() && Vector3.Distance(hand.position, button.position) <= 0.45f;
     }
 
     private static int Bank(float z) => z <= South ? -1 : z >= North ? 1 : 0;
@@ -110,7 +144,15 @@ public sealed class PedestrianCrossing : MonoBehaviour
             origin = lastBank;
             crossing = true;
             deviated = outside = wide || sideEntry;
-            started = Time.timeAsDouble;
+            attempt = new CrossingAttempt
+            {
+                pressed = Active,
+                enteredAt = session.ElapsedSeconds,
+                wait = Active ? session.ElapsedSeconds - flashStart : 0f,
+                traffic = traffic == null ? TrafficCondition.Unknown : traffic.AtEntry()
+            };
+            session.Record(MetricType.Crossing, $"Road entry, button {Active}, traffic {attempt.traffic}");
+            if (deviated) session.Record(MetricType.Crossing, "Outside stripes on entry");
             Debug.Log("[Crosswalk] Entered roadway. Signal " + (Active ? "active." : "idle."));
             if (deviated) Debug.LogWarning("[Crosswalk] Entered outside the marked crossing.");
         }
@@ -120,15 +162,17 @@ public sealed class PedestrianCrossing : MonoBehaviour
         if (beyond && !outside)
         {
             deviated = true;
+            session.Record(MetricType.Crossing, "Left marked crossing");
             Debug.LogWarning("[Crosswalk] Exited the side of the marked crossing while in the street.");
         }
         outside = beyond;
         if (bank == 0) return;
 
-        string outcome = bank == origin ? "Returned to starting sidewalk"
-            : deviated ? "Reached sidewalk after leaving the marked route"
-            : "Exited safely to opposite sidewalk";
-        Debug.Log($"[Crosswalk] {outcome}. Total time: {Time.timeAsDouble - started:F2} s.");
+        attempt.duration = session.ElapsedSeconds - attempt.enteredAt;
+        attempt.deviated = deviated;
+        attempt.outcome = origin == 0 ? CrossingOutcome.SideEntry :
+            bank == origin ? CrossingOutcome.Returned : CrossingOutcome.OppositeCurb;
+        session.RecordAttempt(attempt);
         crossing = Active = false;
     }
 

@@ -40,6 +40,7 @@ namespace VRCommunityReintegration.Metrics
         private BoxCollider zone;
         private bool wasInside;
         private bool hasCounted;
+        private int runId = -1, resumeId;
 
         private void Reset()
         {
@@ -63,6 +64,20 @@ namespace VRCommunityReintegration.Metrics
             }
 
             bool isInside = Contains(player.position);
+            var session = SessionMetrics.Instance;
+            if (session == null || !session.IsRunning) return;
+            if (runId != session.RunId)
+            {
+                runId = session.RunId;
+                resumeId = session.ResumeId;
+                hasCounted = false;
+                wasInside = false;
+            }
+            if (resumeId != session.ResumeId)
+            {
+                resumeId = session.ResumeId;
+                wasInside = isInside; // do not count a relocation during an interruption
+            }
             if (isInside && !wasInside) OnPlayerEntered();
             wasInside = isInside;
         }

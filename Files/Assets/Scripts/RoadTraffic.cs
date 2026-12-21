@@ -1,3 +1,4 @@
+using VRCommunityReintegration.Metrics;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -10,7 +11,42 @@ public sealed class RoadTraffic : MonoBehaviour
     private const float RoadEnd = 34f;
     private const float HalfLength = 2.225f;
     private const float Spacing = 2 * HalfLength + 1.5f;
-    private const float CruiseSpeed = 6f;
+    private SessionMetrics Session => SessionMetrics.Instance;
+    private float CruiseSpeed => Session == null ? 6f : Session.Level switch
+    {
+        Difficulty.Basic => 4f,
+        Difficulty.Advanced => 7f,
+        _ => 6f
+    };
+    private float TrafficTime => Session == null ? Time.time : Session.ElapsedSeconds;
+    private int runId = -1;
+
+    // Incoming lane leaders determine whether a pedestrian must still wait.
+    // A vehicle clearing the stripes also blocks entry until its rear has passed.
+    public TrafficCondition AtEntry()
+    {
+        if (!isActiveAndEnabled) return TrafficCondition.Unknown;
+        bool waiting = false;
+        foreach (Lane lane in lanes)
+        {
+            foreach (Car car in lane.cars)
+            {
+                if (car.position - HalfLength > PedestrianCrossing.HalfWidth) continue;
+                if (car.position + HalfLength > -PedestrianCrossing.HalfWidth || car.speed > 0.01f)
+                    return TrafficCondition.Moving;
+                waiting = true;
+                break;
+            }
+        }
+        return waiting ? TrafficCondition.Stopped : TrafficCondition.Clear;
+    }
+
+    private float ArrivalInterval() => Session == null ? Random.Range(2.2f, 4.8f) : Session.Level switch
+    {
+        Difficulty.Basic => Random.Range(4f, 7f),
+        Difficulty.Advanced => Random.Range(1.6f, 3f),
+        _ => Random.Range(2.2f, 4.8f)
+    };
 
     private sealed class Car
     {
@@ -28,13 +64,17 @@ public sealed class RoadTraffic : MonoBehaviour
     private readonly Lane[] lanes = { new Lane(), new Lane() };
     private readonly Stack<Car> parked = new Stack<Car>();
 
-    private void OnEnable()
+    private void OnEnable() => ScheduleCars();
+
+    private void ScheduleCars()
     {
         foreach (Lane lane in lanes)
-            lane.nextArrival = Time.time + Random.Range(0.2f, 2f);
+            lane.nextArrival = TrafficTime + Random.Range(0.2f, 2f);
     }
 
-    private void OnDisable()
+    private void OnDisable() => ClearCars();
+
+    private void ClearCars()
     {
         foreach (Lane lane in lanes)
         {
@@ -52,6 +92,16 @@ public sealed class RoadTraffic : MonoBehaviour
 
     private void Update()
     {
+        if (Session != null)
+        {
+            if (!Session.IsRunning) return;
+            if (runId != Session.RunId)
+            {
+                runId = Session.RunId;
+                ClearCars();
+                ScheduleCars();
+            }
+        }
         for (int i = 0; i < lanes.Length; i++)
         {
             Lane lane = lanes[i];
@@ -85,10 +135,10 @@ public sealed class RoadTraffic : MonoBehaviour
                 lane.cars.RemoveAt(0);
             }
 
-            if (Time.time >= lane.nextArrival && limit >= -RoadEnd)
+            if (TrafficTime >= lane.nextArrival && limit >= -RoadEnd)
             {
                 Spawn(lane, direction);
-                lane.nextArrival = Time.time + Random.Range(2.2f, 4.8f);
+                lane.nextArrival = TrafficTime + ArrivalInterval();
             }
         }
     }

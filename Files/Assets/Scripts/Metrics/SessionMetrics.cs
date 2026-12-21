@@ -19,7 +19,8 @@ namespace VRCommunityReintegration.Metrics
         RuleBreak,      // broke a task rule (e.g. stepped onto the road)
         Backtrack,      // turned back along the route
         HazardMissed,   // walked into a hazard instead of avoiding it
-        Prompt          // clinician had to give a hint
+        Prompt,         // clinician had to give a hint
+        Crossing        // independent of destination successes
     }
 
     /// <summary>One thing that happened during a session, and when.</summary>
@@ -56,11 +57,21 @@ namespace VRCommunityReintegration.Metrics
         [Tooltip("Start the timer automatically when Play is pressed.")]
         [SerializeField] private bool startOnPlay = true;
 
-        public bool IsRunning { get; private set; }
-        public bool HasEnded { get; private set; }
-
-        /// <summary>Seconds since the session started (frozen once it ends).</summary>
-        public float ElapsedSeconds => IsRunning ? Time.time - startTime : endTime - startTime;
+        private readonly AssessmentClock clock = new AssessmentClock();
+        private readonly List<CrossingAttempt> attempts = new List<CrossingAttempt>();
+        private static double Now => Time.unscaledTimeAsDouble;
+        public AssessmentState State => clock.State;
+        public bool IsRunning => State == AssessmentState.Running;
+        public bool HasEnded => State == AssessmentState.Complete;
+        public float ElapsedSeconds => (float)clock.Active(Now);
+        public float PausedSeconds => (float)clock.Paused(Now);
+        public float TurnSeconds => (float)clock.Turning(Now);
+        public float TotalSeconds => (float)clock.Total(Now);
+        public int RunId { get; private set; }
+        public int ResumeId { get; private set; }
+        public Difficulty Level { get; private set; } = Difficulty.Intermediate;
+        public IReadOnlyList<CrossingAttempt> Attempts => attempts;
+        public event Action SessionStarted;
 
         public IReadOnlyList<MetricEvent> Events => events;
 
@@ -70,8 +81,7 @@ namespace VRCommunityReintegration.Metrics
 
         private readonly Dictionary<MetricType, int> counts = new Dictionary<MetricType, int>();
         private readonly List<MetricEvent> events = new List<MetricEvent>();
-        private float startTime;
-        private float endTime;
+
 
         private void Awake()
         {
@@ -91,30 +101,57 @@ namespace VRCommunityReintegration.Metrics
 
         private void Start()
         {
-            if (startOnPlay) StartSession();
+            if (startOnPlay && State == AssessmentState.Ready) StartSession();
         }
 
         /// <summary>Clears everything and starts the timer.</summary>
-        public void StartSession()
+        public void StartSession() => StartWithLevel(Level);
+
+        public void StartWithLevel(Difficulty level)
         {
+            Level = level;
             counts.Clear();
             events.Clear();
-            startTime = Time.time;
-            endTime = startTime;
-            IsRunning = true;
-            HasEnded = false;
-            Debug.Log("[Metrics] Session started");
+            attempts.Clear();
+            RunId++;
+            clock.Start(Now);
+            SessionStarted?.Invoke();
         }
 
-        /// <summary>Stops the timer and prints a summary to the Console.</summary>
+        public void PauseSession()
+        {
+            if (IsRunning) clock.Change(AssessmentState.Paused, Now);
+        }
+
+        public void BeginTurn()
+        {
+            if (IsRunning) clock.Change(AssessmentState.Turning, Now);
+        }
+
+        public void ResumeSession()
+        {
+            if (State == AssessmentState.Paused && clock.Change(AssessmentState.Running, Now)) ResumeId++;
+        }
+
+        public void FinishTurn()
+        {
+            if (State == AssessmentState.Turning && clock.Change(AssessmentState.Running, Now)) ResumeId++;
+        }
+
         public void EndSession()
         {
-            if (!IsRunning) return;
-            endTime = Time.time;
-            IsRunning = false;
-            HasEnded = true;
+            if (!clock.Change(AssessmentState.Complete, Now)) return;
+#if UNITY_EDITOR
             Debug.Log(BuildSummary());
+#endif
             SessionEnded?.Invoke();
+        }
+
+        public void RecordAttempt(CrossingAttempt attempt)
+        {
+            if (!IsRunning) return;
+            attempts.Add(attempt);
+            Record(MetricType.Crossing, $"{attempt.outcome}, {attempt.duration:F2} s, traffic {attempt.traffic}");
         }
 
         /// <summary>Count one event. Call this from any other script.</summary>
@@ -125,7 +162,9 @@ namespace VRCommunityReintegration.Metrics
             counts[type] = Count(type) + 1;
             var e = new MetricEvent(ElapsedSeconds, type, note);
             events.Add(e);
+#if UNITY_EDITOR
             Debug.Log($"[Metrics] {e}");
+#endif
             EventRecorded?.Invoke(e);
         }
 
@@ -147,7 +186,8 @@ namespace VRCommunityReintegration.Metrics
         public string BuildSummary()
         {
             var sb = new StringBuilder();
-            sb.AppendLine(HasEnded ? "Session complete" : "Session in progress");
+            sb.AppendLine($"{State} / {Level}");
+            sb.AppendLine($"Paused {PausedSeconds:F1}s / turns {TurnSeconds:F1}s / attempts {attempts.Count}");
             sb.AppendLine($"Time: {TimeSpan.FromSeconds(ElapsedSeconds):mm\\:ss}");
             sb.AppendLine($"Successes: {Count(MetricType.Success)}");
             sb.AppendLine($"Errors: {Count(MetricType.Error)}");
