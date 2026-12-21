@@ -29,7 +29,8 @@ public sealed class PedestrianCrossing : MonoBehaviour
     {
         session = SessionMetrics.Instance;
         if (session == null) session = gameObject.AddComponent<SessionMetrics>();
-        traffic = FindFirstObjectByType<RoadTraffic>();
+        foreach (var road in FindObjectsByType<RoadTraffic>(FindObjectsSortMode.None))
+            if (road.Crossing == this) { traffic = road; break; }
         session.SessionStarted += ResetCrossing;
         ResetCrossing();
     }
@@ -86,7 +87,7 @@ public sealed class PedestrianCrossing : MonoBehaviour
             if (crossing) outside = Mathf.Abs(point.x) > HalfWidth;
             return;
         }
-        if (!Active)
+        if (!Active && !crossing)
         {
             foreach (Transform button in buttons)
             {
@@ -100,7 +101,6 @@ public sealed class PedestrianCrossing : MonoBehaviour
                 Active = true;
                 flashStart = session.ElapsedSeconds;
                 session.Record(MetricType.Interaction, "Crosswalk button");
-                Debug.Log("[Crosswalk] Button pressed. Traffic yielding.");
                 break;
             }
         }
@@ -153,8 +153,6 @@ public sealed class PedestrianCrossing : MonoBehaviour
             };
             session.Record(MetricType.Crossing, $"Road entry, button {Active}, traffic {attempt.traffic}");
             if (deviated) session.Record(MetricType.Crossing, "Outside stripes on entry");
-            Debug.Log("[Crosswalk] Entered roadway. Signal " + (Active ? "active." : "idle."));
-            if (deviated) Debug.LogWarning("[Crosswalk] Entered outside the marked crossing.");
         }
 
         float x = bank == 0 ? point.x : EdgeX(previous, point, bank);
@@ -163,7 +161,6 @@ public sealed class PedestrianCrossing : MonoBehaviour
         {
             deviated = true;
             session.Record(MetricType.Crossing, "Left marked crossing");
-            Debug.LogWarning("[Crosswalk] Exited the side of the marked crossing while in the street.");
         }
         outside = beyond;
         if (bank == 0) return;

@@ -8,6 +8,8 @@ public sealed class RoadTraffic : MonoBehaviour
     [SerializeField] private Material surface;
     [SerializeField] private PedestrianCrossing crossing;
 
+    public PedestrianCrossing Crossing => crossing;
+
     private const float RoadEnd = 34f;
     private const float HalfLength = 2.225f;
     private const float Spacing = 2 * HalfLength + 1.5f;
