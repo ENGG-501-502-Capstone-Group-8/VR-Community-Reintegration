@@ -9,7 +9,7 @@ open(texture,'wb').write(s.read(read('i')[0]))
 b.ops.wm.read_factory_settings(use_empty=True)
 mat=b.data.materials.new('kit');mat.use_nodes=True; n=mat.node_tree.nodes; t=n.new('ShaderNodeTexImage');t.image=b.data.images.load(texture);mat.node_tree.links.new(t.outputs[0],n['Principled BSDF'].inputs[0])
 stalls=[]
-for k in range(4):
+for k in range(18):
  vs=[];fs=[];uv=[]
  for j in range(read('i')[0]):
   f=[]
@@ -24,8 +24,10 @@ b.ops.mesh.primitive_plane_add(size=200)
 b.ops.object.light_add(type='SUN',rotation=(.52,-.21,-.41));b.context.object.data.energy=2.4
 b.ops.object.camera_add();c=b.context.object;sc=b.context.scene;sc.camera=c;sc.render.engine='CYCLES';sc.cycles.samples=32;sc.cycles.use_denoising=False;sc.world=b.data.worlds.new("light");sc.world.color=(.68,.74,.84)
 sc.render.resolution_x=1600;sc.render.resolution_y=650;sc.render.resolution_percentage=100
+for i,o in enumerate(stalls[12:]):
+ o.location.x=(i%3)*3.15
 sc.render.image_settings.file_format='JPEG';sc.render.image_settings.quality=89
-for k in range(2):
- for i,obj in enumerate(stalls):obj.hide_render=(i//2!=k)
- x=k*9.4+2.35;c.location=(x+.48,-9.4,2.1);c.rotation_euler=(mathutils.Vector((x,0,1.56))-c.location).to_track_quat('-Z','Y').to_euler();c.data.lens=30
- sc.render.filepath=os.path.join(out,f'pair{k}.jpg');b.ops.render.render(write_still=True)
+for k in range(4):
+ for i,obj in enumerate(stalls):obj.hide_render=(i//2!=k if k<2 else i<12 or (i-12)//3!=k-2)
+ x=k*9.4+2.35 if k<2 else 3.15;c.location=(x+.48,-9.4,2.1);c.rotation_euler=(mathutils.Vector((x,0,1.56))-c.location).to_track_quat('-Z','Y').to_euler();c.data.lens=30
+ sc.render.filepath=os.path.join(out,f'pair{k}.jpg' if k<2 else f'park{k}.jpg');b.ops.render.render(write_still=True)

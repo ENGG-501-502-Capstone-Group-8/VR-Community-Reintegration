@@ -248,6 +248,49 @@ for index in range(8):
  else:
   box(0,0,0,.118,.178,.003,cream)
   for i in range(6):box(0,.066-i*.021,.002,.074 if i%2 else .09,.004,.002,dark)
+# Freestanding wayfinding. Arrows use geometry so glyph coverage is irrelevant.
+def board(rows):
+ global faces
+ faces=[];models.append(faces)
+ top=1.27+len(rows)*.39
+ for x in [-.81,.81]:
+  box(x,top/2,0,.085,top,.105,wood)
+  box(x,.13,0,.137,.26,.15,dark)
+  box(x,top,0,.135,.07,.14,honey)
+ for i,(label,slot,direction) in enumerate(rows):
+  y=top-.23-i*.39
+  box(0,y,.09,1.94,.379,.078,honey)
+  box(0,y,.14,1.89,.35,.026,inks[0])
+  plaque(.166,y,.168,1.422,.294,label,slot,inks[0],cream)
+  # Draw a white shaft with a gold arrowhead on the left.
+  x=-.746
+  def turn(a,b):return (x+a*cos(direction)-b*sin(direction),y+b*cos(direction)+a*sin(direction),.187)
+  face([turn(a,b) for a,b in [(-.118,-.023),(.018,-.023),(.018,.023),(-.118,.023)]],gold)
+  face([turn(a,b) for a,b in [(0,-.101),(.123,0),(0,.101)]],gold)
+board([('Market',12,pi),('Gazebo',13,pi/2),('Pond',16,0)])
+board([('Market',12,pi),('Gazebo',13,pi/2)])
+board([('Market',12,0)])
+board([('Bus stop',18,pi/2)])
+board([('Market',12,pi/2),('Gazebo',13,pi/2),('Pond',16,0)])
+faces=[];models.append(faces)
+orange='f2651b'
+for x in [-.87,.87]:
+ box(x,.06,0,.26,.12,.73,dark)
+ box(x,.59,0,.115,1.15,.11,orange)
+ cylinder(x,1.17,0,.074,.073,dark)
+ cylinder(x,1.243,0,.064,.112,gold)
+for y in [.32,.64]:
+ box(0,y,0,2.32,.202,.126,cream)
+ for i in range(8):
+  x=-1.15+i*.29
+  face([(x,y-.1,.065),(x+.135,y-.1,.065),(x+.27,y+.1,.065),(x+.135,y+.1,.065)],orange)
+plaque(0,1.11,.093,1.52,.355,'PATH CLOSED',19,'803218',cream)
+plaque(0,.819,.102,1.46,.203,'Use gazebo route',25,dark,cream)
+for x in [-1.26,1.26]:
+ box(x,.03,.29,.34,.06,.34,dark)
+ lathe(x,.058,.29,[(0,.15),(.51,.036)],orange,10)
+ lathe(x,.058,.29,[(.21,.107),(.31,.085)],cream,10)
+
 # Quantized face stream with bottom-left UVs. Unity maps authored +Z to -Z.
 out=BytesIO()
 def pack(fmt,*values):out.write(struct.pack('<'+fmt,*values))

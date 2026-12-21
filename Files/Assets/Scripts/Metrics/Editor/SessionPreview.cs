@@ -72,7 +72,7 @@ namespace VRCommunityReintegration.Metrics.EditorTools
             public int run;
             public string state, level;
             public float elapsed, paused, turns, total;
-            public string[] events, marketRows;
+            public string[] events, marketRows, route;
             public string wallet, spending;
             public int revisits;
             public bool overLimit;
@@ -125,6 +125,8 @@ namespace VRCommunityReintegration.Metrics.EditorTools
                 wallet = MarketSession.Money(s.Market?.Balance ?? MarketSession.Wallet),
                 spending = MarketSession.Money(s.Market?.Spent ?? 0),
                 revisits = s.Market?.Revisits ?? 0, overLimit = s.Market?.OverLimit ?? false,
+                route = s.Events.Where(e => e.Type == MetricType.Navigation)
+                    .Select(e => e.ToString()).ToArray(),
                 events = s.Events.Reverse().Take(50).Select(e => e.ToString()).ToArray(),
                 attempts = s.Attempts.Reverse().Select(a => new Row
                 {

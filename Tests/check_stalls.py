@@ -14,7 +14,7 @@ png = data.read(read('i')[0])
 assert png.startswith(b'\x89PNG')
 assert struct.unpack('>II', png[16:24]) == (2048, 2048)
 total = 0
-for model in range(12):
+for model in range(18):
     verts = triangles = signs = 0
     for face in range(read('i')[0]):
         n, = read('B')
@@ -45,4 +45,4 @@ for model in range(12):
         total += triangles
     print(model,verts,triangles)
 assert not data.read()
-print('Four stalls:',total,'triangles. Eight hand props. Layout checks passed.')
+print('Four stalls:',total,'triangles. Eight hand props and six park models. Layout checks passed.')

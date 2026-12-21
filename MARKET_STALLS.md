@@ -17,6 +17,6 @@ These Blender previews use the shipped geometry and atlas. The pairs are staged 
 ## Technical notes
 
 - The original Market renderer stays available as a fallback. If it remains visible, check the Console for a missing resource or stripped URP Lit shader. No changes to Main Hub.unity are needed.
-- One shared texture and material, four static meshes, eight separate prop meshes. Test frame rate on Quest. The art does not enforce physical collision boundaries.
+- One shared texture and material, four static stall meshes, eight separate prop meshes and six park models. Test frame rate on Quest. The art does not enforce physical collision boundaries.
 - Geometry and sign lettering are baked by Tools/Market/build.py using Python and Pillow. Set MARKET_FONT to Montserrat Bold before rebuilding. The font file is not redistributed. Run from the repository root. Changing prices or opening hours also requires updating the generator and rebuilding the pack.
 - Run python Tests/check_stalls.py and node Tests/dashboard.cjs. Blender 4.3 can regenerate the preview images with blender -b -P Tools/Market/render.py. These checks do not replace Unity compilation or controller testing.

@@ -21,7 +21,8 @@ namespace VRCommunityReintegration.Metrics
         HazardMissed,   // walked into a hazard instead of avoiding it
         Prompt,         // clinician had to give a hint
         Crossing,       // independent of destination successes
-        Market
+        Market,
+        Navigation
     }
 
     /// <summary>One thing that happened during a session, and when.</summary>

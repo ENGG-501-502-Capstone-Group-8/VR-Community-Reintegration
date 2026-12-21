@@ -37,6 +37,11 @@ footer{font-size:13px;margin-top:18px;color:#526d72}
 <button data-op="new">New session</button><button data-op="end">End session</button>
 </nav>
 <section style="margin-bottom:16px">
+<div class="line"><h2>Park navigation</h2><small id="pathMode"></small></div>
+<p id="latestPath"></p>
+<details><summary style="cursor:pointer">Review route history</summary><div id="route"></div></details>
+</section>
+<section style="margin-bottom:16px">
 <div class="line"><h2>Market errands</h2><b id="limit"></b></div>
 <p id="wallet"></p>
 <details><summary style="cursor:pointer">Review tasks, answers and receipts</summary><div id="market"></div></details>
@@ -45,7 +50,7 @@ footer{font-size:13px;margin-top:18px;color:#526d72}
 <section><h2>Crossing attempts</h2><div id="attempts"></div></section>
 <section><div class="line"><h2>Event history</h2><small>Latest 50</small></div><div id="log"></div></section>
 </div>
-<footer>Simulator preview · Traffic presets only · Draft scores for testing · Session data stays in memory</footer>
+<footer>Simulator preview · Traffic and route presets · Draft scores for testing · Session data stays in memory</footer>
 </main>
 <script>
 const el=id=>document.getElementById(id), buttons=[...document.querySelectorAll('button')];
@@ -69,9 +74,13 @@ function render(s){
  session=s;
  el('heading').textContent='Session '+s.run+' · '+s.state+' · '+s.level;
  for(const key of ['elapsed','paused','turns','total'])el(key).textContent=clock(s[key]);
- const signature=JSON.stringify([s.run,s.events,s.attempts,s.marketRows,s.wallet,s.revisits,s.overLimit,s.spending]);
+ const signature=JSON.stringify([s.run,s.events,s.attempts,s.marketRows,s.wallet,s.revisits,s.overLimit,s.spending,s.route,s.level]);
  if(signature===last)return;
  last=signature;
+ const route=s.route||[];
+ el('pathMode').textContent=s.level==='Advanced'?'West path closed · via gazebo':'West path open';
+ el('latestPath').textContent=route.length?route[route.length-1]:'Waiting for a route choice';
+ el('route').replaceChildren(...route.map(event=>node('p',event)));
  el('wallet').textContent='Spent '+s.spending+' · Remaining '+s.wallet+' · Stall revisits '+s.revisits;
  el('limit').textContent=s.overLimit?'Above $12 instruction':'Within $12 instruction';
  el('limit').style.color=s.overLimit?'#9f3227':'#096957';

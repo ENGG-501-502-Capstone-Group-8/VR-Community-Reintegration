@@ -8,7 +8,7 @@ namespace VRCommunityReintegration.Metrics
 {
     public sealed class CivicMarket : MonoBehaviour
     {
-        private readonly Mesh[] meshes = new Mesh[12];
+        private readonly Mesh[] meshes = new Mesh[18];
         private Texture2D atlas;
         private Material surface;
         private MeshRenderer original;
@@ -70,12 +70,13 @@ namespace VRCommunityReintegration.Metrics
             for (int i = 0; i < 4; i++)
             {
                 var stall = Prop(i, ((Stall)(i + 1)).ToString(), transform);
-                stall.localPosition = new Vector3(i == 0 || i == 3 ? -9.05f : -13.85f, .038f, i < 2 ? 23.65f : 16.65f);
+                stall.localPosition = new Vector3(i == 0 || i == 3 ? -8.84f : -13.32f, .038f, i < 2 ? 26.8f : 21.2f);
                 stall.localRotation = Quaternion.Euler(0, i < 2 ? 0 : 180, 0);
                 counters[i] = stall;
             }
             var hands = gameObject.AddComponent<MarketInteraction>();
             hands.Configure(this, counters);
+            gameObject.AddComponent<ParkNavigation>().Configure(this);
         }
 
         internal Transform Prop(int index, string label, Transform parent)
