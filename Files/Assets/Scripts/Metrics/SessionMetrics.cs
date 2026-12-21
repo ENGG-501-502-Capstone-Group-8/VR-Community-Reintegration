@@ -20,7 +20,8 @@ namespace VRCommunityReintegration.Metrics
         Backtrack,      // turned back along the route
         HazardMissed,   // walked into a hazard instead of avoiding it
         Prompt,         // clinician had to give a hint
-        Crossing        // independent of destination successes
+        Crossing,       // independent of destination successes
+        Market
     }
 
     /// <summary>One thing that happened during a session, and when.</summary>
@@ -67,6 +68,7 @@ namespace VRCommunityReintegration.Metrics
         public float PausedSeconds => (float)clock.Paused(Now);
         public float TurnSeconds => (float)clock.Turning(Now);
         public float TotalSeconds => (float)clock.Total(Now);
+        public MarketSession Market { get; private set; }
         public int RunId { get; private set; }
         public int ResumeId { get; private set; }
         public Difficulty Level { get; private set; } = Difficulty.Intermediate;
@@ -115,6 +117,9 @@ namespace VRCommunityReintegration.Metrics
             attempts.Clear();
             RunId++;
             clock.Start(Now);
+            int run = RunId;
+            Market = new MarketSession(() => IsRunning && RunId == run,
+                note => Record(MetricType.Market, note), EndSession);
             SessionStarted?.Invoke();
         }
 
@@ -163,7 +168,7 @@ namespace VRCommunityReintegration.Metrics
             var e = new MetricEvent(ElapsedSeconds, type, note);
             events.Add(e);
 #if UNITY_EDITOR
-            Debug.Log($"[Metrics] {e}");
+            if (type != MetricType.Market) Debug.Log($"[Metrics] {e}");
 #endif
             EventRecorded?.Invoke(e);
         }

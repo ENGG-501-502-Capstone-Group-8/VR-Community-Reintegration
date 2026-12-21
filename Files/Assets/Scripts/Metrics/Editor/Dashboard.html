@@ -36,6 +36,11 @@ footer{font-size:13px;margin-top:18px;color:#526d72}
 <select aria-label="Traffic preset" id="level"><option>Basic</option><option selected>Intermediate</option><option>Advanced</option></select>
 <button data-op="new">New session</button><button data-op="end">End session</button>
 </nav>
+<section style="margin-bottom:16px">
+<div class="line"><h2>Market errands</h2><b id="limit"></b></div>
+<p id="wallet"></p>
+<details><summary style="cursor:pointer">Review tasks, answers and receipts</summary><div id="market"></div></details>
+</section>
 <div class="grid">
 <section><h2>Crossing attempts</h2><div id="attempts"></div></section>
 <section><div class="line"><h2>Event history</h2><small>Latest 50</small></div><div id="log"></div></section>
@@ -64,9 +69,13 @@ function render(s){
  session=s;
  el('heading').textContent='Session '+s.run+' · '+s.state+' · '+s.level;
  for(const key of ['elapsed','paused','turns','total'])el(key).textContent=clock(s[key]);
- const signature=JSON.stringify([s.run,s.events,s.attempts]);
+ const signature=JSON.stringify([s.run,s.events,s.attempts,s.marketRows,s.wallet,s.revisits,s.overLimit,s.spending]);
  if(signature===last)return;
  last=signature;
+ el('wallet').textContent='Spent '+s.spending+' · Remaining '+s.wallet+' · Stall revisits '+s.revisits;
+ el('limit').textContent=s.overLimit?'Above $12 instruction':'Within $12 instruction';
+ el('limit').style.color=s.overLimit?'#9f3227':'#096957';
+ el('market').replaceChildren(...s.marketRows.map(x=>node('p',x)));
  el('log').replaceChildren(...s.events.map(x=>node('div',x)));
  if(!s.events.length)el('log').append(node('p','No events yet.'));
  el('attempts').replaceChildren();
