@@ -1,0 +1,32 @@
+const fs=require('fs'),vm=require('vm'),assert=require('node:assert/strict');
+const html=fs.readFileSync(require('path').join(__dirname,'../Files/Assets/Scripts/Metrics/Editor/Dashboard.html'),'utf8');
+const script=html.split('<script>')[1].split('</script>')[0];
+const item=()=>({dataset:{},children:[],replaceChildren(...kids){this.children=kids},append(...kids){this.children.push(...kids)}})
+const nodes=Object.fromEntries([...html.matchAll(/ id="(.*?)"/g)].map(m=>[m[1],item()]));
+const buttons=Array.from(html.matchAll(/<button /g),item);
+const s={state:'Running',run:1,elapsed:28,total:36,turns:0,paused:8,level:'Intermediate',events:['<b>Road</b>'],attempts:[{traffic:'Moving',pressed:true,wait:1.2,duration:3.5,score:'0.5',outcome:'OppositeCurb'}]};
+let poll,offline=false,cmd;
+const ctx={document:{getElementById:i=>nodes[i],createElement:item,querySelectorAll:()=>buttons},location:{hash:'#demo'},confirm:()=>true,AbortSignal,setTimeout:f=>poll=f,fetch:async(url,o)=>{
+assert.equal(o.headers['X-Preview'],'demo');
+if(o.method==='POST')cmd=url;
+return {ok:!offline,json:async()=>structuredClone(s)}}};
+vm.runInNewContext(script,ctx);
+setImmediate(async()=>{
+assert.equal(nodes.elapsed.textContent,'00:28');
+assert.equal(nodes.log.children[0].textContent,'<b>Road</b>');
+assert.match(nodes.attempts.children[0].children[3].textContent,/0.5/);
+for(const [i,op,next] of [[0,'pause','Paused'],[0,'resume','Running'],[1,'turn','Turning'],[1,'finishTurn','Running'],[3,'end','Complete'],[2,'Basic','Running']]){
+ if(i===2)nodes.level.value='Basic';
+ assert.equal(buttons[i].disabled,false);
+ await buttons[i].onclick();
+ assert.equal(cmd,'/cmd/1/'+s.state+'/'+op);
+ s.state=next;
+ await poll();
+}
+s.run++;s.attempts=[];s.events=[];s.level='Basic';await poll();
+assert.match(nodes.heading.textContent,/Session 2 .* Basic/);
+assert.match(nodes.attempts.children[0].textContent,/Completed attempts/);
+offline=true;await poll();assert(buttons.every(b=>b.disabled));
+offline=false;await poll();assert(!buttons[0].disabled);
+console.log('Dashboard logic passed: times, scores, event text, six commands, restart, disconnect and recovery');
+});

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virtually Local · Session monitor</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#152f38;font:16px/1.45 system-ui,sans-serif}
+main{max-width:1150px;margin:auto;padding:26px 4%}
+header,nav,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #c5d2d3;padding-bottom:18px;font-weight:700}
+h1{font-size:30px;margin:26px 0 18px;letter-spacing:-1px}h2{font-size:19px;margin:0 0 14px}
+small,#status{font-size:13px;color:#526d72}#status[data-live=true]{color:#036952}
+section,.times{background:white;border:1px solid #d5e0de;border-radius:16px;padding:20px;min-width:0}
+.times{display:grid;grid-template-columns:repeat(4,1fr);background:#123946;color:#c0d7dd;border:0;gap:16px}
+strong{display:block;color:white;font-size:clamp(22px,3vw,34px);font-variant-numeric:tabular-nums}
+nav{justify-content:flex-start;margin:18px 0 26px;gap:8px}
+button,select{min-height:45px;border:1px solid #b3c9c7;border-radius:9px;font:600 15px system-ui;padding:9px 14px;background:white;color:inherit;cursor:pointer}
+button:first-of-type{background:#096957;color:white;border-color:#096957}
+button[data-op=end]{margin-left:auto;color:#9f3227}button:disabled,select:disabled{opacity:.45;cursor:default}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
+article{border-top:1px solid #e0e8e7;padding:14px 0}
+article b{color:#096957}p{margin:6px 0;color:#4a666c}#log{max-height:440px;overflow:auto}
+#log div{padding:10px 0;border-top:1px solid #e0e8e7;font:14px/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{font-size:13px;margin-top:18px;color:#526d72}
+@media(max-width:730px){.grid{grid-template-columns:1fr}.times{grid-template-columns:1fr 1fr}button[data-op=end]{margin:0}}
+</style>
+<main>
+<header><span>Virtually Local &nbsp; / &nbsp; Session monitor</span><span id="status" role="status">Connecting…</span></header>
+<h1 id="heading">Waiting for Main Hub</h1>
+<div class="times">
+<div>Active<strong id="elapsed">—</strong></div><div>Paused<strong id="paused">—</strong></div>
+<div>Turning<strong id="turns">—</strong></div><div>Total<strong id="total">—</strong></div>
+</div>
+<nav aria-label="Session controls">
+<button data-op="pause">Pause</button><button data-op="turn">Simulate turn</button>
+<select aria-label="Traffic preset" id="level"><option>Basic</option><option selected>Intermediate</option><option>Advanced</option></select>
+<button data-op="new">New session</button><button data-op="end">End session</button>
+</nav>
+<div class="grid">
+<section><h2>Crossing attempts</h2><div id="attempts"></div></section>
+<section><div class="line"><h2>Event history</h2><small>Latest 50</small></div><div id="log"></div></section>
+</div>
+<footer>Simulator preview · Traffic presets only · Draft scores for testing · Session data stays in memory</footer>
+</main>
+<script>
+const el=id=>document.getElementById(id), buttons=[...document.querySelectorAll('button')];
+const headers={'X-Preview':location.hash.slice(1)};
+let session, pending=false, last='';
+function node(tag,text){const n=document.createElement(tag);n.textContent=text;return n}
+function clock(seconds){return [Math.floor(seconds/60),Math.floor(seconds%60)].map(x=>String(x).padStart(2,'0')).join(':')}
+function controls(live){
+ const state=session?.state, running=state==='Running', finished=['Ready','Complete'].includes(state);
+ const allowed=[running||state==='Paused',running||state==='Turning',finished,!finished];
+ buttons.forEach((button,i)=>button.disabled=!live||pending||!allowed[i]);
+ el('level').disabled=!live||pending||!finished;
+ buttons[0].textContent=state==='Paused'?'Resume':'Pause';
+ buttons[1].textContent=state==='Turning'?'Finish turn':'Simulate turn';
+ el('status').dataset.live=live;
+ el('status').textContent=live?'● Connected':'Disconnected · last reading shown';
+}
+function render(s){
+ if(!s.state)throw Error('No state');
+ if(session?.run!==s.run)el('level').value=s.level;
+ session=s;
+ el('heading').textContent='Session '+s.run+' · '+s.state+' · '+s.level;
+ for(const key of ['elapsed','paused','turns','total'])el(key).textContent=clock(s[key]);
+ const signature=JSON.stringify([s.run,s.events,s.attempts]);
+ if(signature===last)return;
+ last=signature;
+ el('log').replaceChildren(...s.events.map(x=>node('div',x)));
+ if(!s.events.length)el('log').append(node('p','No events yet.'));
+ el('attempts').replaceChildren();
+ if(!s.attempts.length)el('attempts').append(node('p','Completed attempts will appear here when you leave the road.'));
+ s.attempts.forEach((a,i)=>{
+   const card=document.createElement('article');
+   const title={OppositeCurb:'Reached opposite curb',Returned:'Returned to start',SideEntry:'Entered from side'}[a.outcome];
+   card.append(node('b','#'+(s.attempts.length-i)+' · '+title),
+     node('p','Button '+(a.pressed?'pressed':'not pressed')+' · Traffic '+a.traffic.toLowerCase()),
+     node('p','Wait '+(a.pressed?a.wait.toFixed(2)+' s':'—')+' · Crossing '+a.duration.toFixed(2)+' s'),
+     node('small',(a.deviated?'Left marked route':'Within markings')+' · Entry score '+a.score));
+   el('attempts').append(card);
+ });
+}
+async function request(url,method){
+ const r=await fetch(url,{headers,method,cache:'no-store',signal:AbortSignal.timeout(2500)});
+ if(!r.ok)throw Error('Unavailable');
+ return r.json();
+}
+async function poll(){
+ try{render(await request('/state','GET'));controls(true)}catch{controls(false)}
+ setTimeout(poll,500);
+}
+buttons.forEach((button,i)=>button.onclick=async()=>{
+ if(!session||pending)return;
+ const op=[session.state==='Paused'?'resume':'pause',session.state==='Turning'?'finishTurn':'turn',el('level').value,'end'][i];
+ if(i===2&&!confirm('Clear previous results and start a new session?'))return;
+ if(i===3&&!confirm('End this session and freeze the results?'))return;
+ pending=true;controls(true);
+ try{await request('/cmd/'+session.run+'/'+session.state+'/'+op,'POST')}catch{controls(false)}
+ finally{pending=false}
+});
+controls(false);poll();
+</script>
+</html>
